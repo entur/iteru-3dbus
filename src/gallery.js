@@ -20,8 +20,8 @@ const BLANK = 'data:image/gif;base64,R0lGODlhAQABAAAAACH5BAEKAAEALAAAAAABAAEAAAI
 const shoot = (shots) => {
   const stage = mkStageShot({ w: SHOT_W, h: SHOT_H, bg: bgOf(shots[0].img) }), cur = { group: null, len: 0 };
   const go = mkViews(stage, () => cur);
-  const one = async ({ inp, img }) => {
-    const group = mkBus(inp, faces(inp), { detail: DETAIL }), len = total(inp) * MM;
+  const one = async ({ inp, img, livery }) => {
+    const group = mkBus(inp, faces(inp, { livery }), { detail: DETAIL }), len = total(inp) * MM;
     group.position.x = -len / 2;
     Object.assign(cur, { group, len });
     stage.add(group);
@@ -41,7 +41,7 @@ const shoot = (shots) => {
 };
 
 /** A card: the picture, id and main figures of a bus, or the errors of a file fromNetex rejected; a bar to its XML and, when valid, the viewer. */
-const card = ({ id, file, inp, errs, src, href }, img, pick) =>
+const card = ({ id, file, inp, errs, src, href, liveryKey }, img, pick) =>
   el(
     'article',
     { className: inp ? 'card bus' : 'card bus bad' },
@@ -51,7 +51,7 @@ const card = ({ id, file, inp, errs, src, href }, img, pick) =>
     el(
       'footer', { className: 'bar' },
       el('a', { href: src, target: '_blank', rel: 'noopener' }, SHOW),
-      inp ? el('a', { href, onclick: inPlace(() => pick(file)) }, OPEN) : el('a', { ariaDisabled: 'true' }, OPEN),
+      inp ? el('a', { href, onclick: inPlace(() => pick(file, liveryKey)) }, OPEN) : el('a', { ariaDisabled: 'true' }, OPEN),
     ),
   );
 
@@ -59,13 +59,14 @@ const card = ({ id, file, inp, errs, src, href }, img, pick) =>
  * A page of cards, one per file: the bus's 3D picture, id and main figures, or for a file that
  * fromNetex rejected its errors and no picture; each with a bar that opens the XML in a new tab
  * and the bus in the viewer. The pictures are taken once and come in one by one.
- * @param {{id: string, file: string, inp?: object, errs: string[], src: string, href: string}[]} buses
- *   the files to show, in the order of their cards; src: the XML's url, href: the bus's route
- * @param {(file: string) => void} pick called with the file of the card opened
+ * @param {{id: string, file: string, inp?: object, errs: string[], src: string, href: string, livery?: object, liveryKey?: string}[]} buses
+ *   the cards to show, in their order; src: the XML's url, href: the bus's route; a card in a
+ *   livery carries it as faces() takes it, and its key
+ * @param {(file: string, liveryKey?: string) => void} pick called with the file and livery of the card opened
  * @returns {HTMLElement} the page
  */
 export const gallery = (buses, pick) => {
   const imgs = new Map(buses.filter((b) => b.inp).map((b) => [b, el('img', { src: BLANK, alt: `${b.id} in 3D`, width: SHOT_W, height: SHOT_H })]));
-  imgs.size && queueMicrotask(() => shoot([...imgs].map(([{ id, inp }, img]) => ({ id, inp, img }))));
+  imgs.size && queueMicrotask(() => shoot([...imgs].map(([{ id, inp, livery }, img]) => ({ id, inp, img, livery }))));
   return el('div', { className: 'gallery' }, ...buses.map((b) => card(b, imgs.get(b), pick)));
 };

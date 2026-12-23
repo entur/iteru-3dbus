@@ -80,9 +80,12 @@ figcaption { color: var(--steel); font-size: 13px; margin-top: 4px; }
 .head .limits button { padding: 1px 8px; font-size: 14px; border: 0; border-radius: 6px; }
 .head button, .axles button, .door-top button, .door button, dialog button { border: 1px solid var(--line); }
 .head button { padding: 1px 10px; font-size: 14px; }
-.input { padding-bottom: 10px; }
+.input, .livery { padding-bottom: 10px; }
+.livery .head { grid-template-columns: auto 1fr auto; }
+.livery .swatch button { padding: 0 7px; line-height: 20px; border: 1px solid var(--line); }
+.livery .door input[type="number"] { width: 7ch; }
 /* the file bar runs edge to edge on the card's lower edge, like a list card's; it clips its own corners, as the card must not clip (it would shrink in the panel) */
-.input .bar { margin: 10px -16px -10px; border-radius: 0 0 11px 11px; overflow: hidden; }
+.input .bar, .livery .bar { margin: 10px -16px -10px; border-radius: 0 0 11px 11px; overflow: hidden; }
 .input h2 { margin: 0; }
 details { border-top: 1px solid var(--line); }
 .head + details { margin-top: 8px; }
