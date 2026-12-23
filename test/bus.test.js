@@ -69,3 +69,20 @@ test('a face shows the base colour until its map is in, then the map', (t) => {
   imgs.forEach((img) => img.load.call(img));
   skins.forEach((m, i) => (assert.equal(m.map, pending[i]), assert.equal(m.userData.map, undefined), assert.ok(m.color.equals(new THREE.Color(0xffffff)))));
 });
+
+test('the walls take the roof paint above the windows and the front paint on the lower front corner', (t) => {
+  dom(t);
+  const paint = { body: '#ffffff', roof: '#d2492a', front: '#00ff00', pod: '#000000' };
+  const boxes = mkBus(citaro, { ...noted(citaro, []), paint }).children.filter((o) => o.geometry?.type === 'ExtrudeGeometry');
+  const painted = (box, hex) => {
+    const { position } = box.geometry.attributes;
+    return box.geometry.groups
+      .filter((g) => box.material[g.materialIndex].color.equals(new THREE.Color(hex)) && !box.material[g.materialIndex].userData.map)
+      .flatMap((g) => Array.from({ length: g.count }, (_, i) => [position.getX(g.start + i), position.getY(g.start + i)]));
+  };
+  const top = bodyTop(citaro) / 1000;
+  assert.ok(painted(boxes[0], paint.roof).some(([, y]) => Math.abs(y - top) < 1e-6));
+  assert.ok(painted(boxes[0], paint.roof).every(([, y]) => y > top - 0.1));
+  assert.ok(painted(boxes[0], paint.front).length > 0);
+  assert.deepEqual(painted(boxes[1], paint.front), []);
+});

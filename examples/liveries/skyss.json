@@ -1,0 +1,19 @@
+{
+  "$comment": "Read off the drawings at profilmanual.skyss.no/transportmidler/testing-testing; sizes are estimates, the dimensioned PDF was not available. roof and front use Skyss' red for digital screens, no paint code is published there. logo.svg is a text stand-in, not the official logo.",
+  "livery_version": "0.1",
+  "name": "Skyss",
+  "colors": {
+    "body": "#FFFFFF",
+    "roof": "#D2492A",
+    "front": "#D2492A",
+    "roof_equipment": "#2B2B2D",
+    "window_surround": "#2B2B2D"
+  },
+  "decals": [
+    { "art": "skyss/stripes.svg", "on": ["left"], "height_mm": 600, "at": 0.38, "every_section": true },
+    { "art": "skyss/square.svg", "on": ["right"], "height_mm": 600, "at": 0.85, "every_section": true },
+    { "art": "skyss/square.svg", "on": ["right"], "height_mm": 600, "at": 0.3, "every_section": true },
+    { "art": "skyss/logo.svg", "on": ["right", "left"], "height_mm": 200, "at": 0.55, "every_section": true },
+    { "art": "skyss/logo.svg", "on": ["front"], "height_mm": 160 }
+  ]
+}

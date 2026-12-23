@@ -36,11 +36,12 @@ Everything flows from one validated input object (`inp`). Units are **mm** every
 three.js, where `MM = 0.001` (`dims.js`) converts to metres at the last moment.
 
 ```
+livery schema/livery.schema.json, examples/liveries/  one company's paint and decals, for any bus
 core   validate.js  derive.js  dims.js  limits.js  netex.js   pure, no DOM, no three
 2D     vector.js                                        core only: no three
 3D     bus.js  scene.js  views.js                       core + three: no vector.js
 guide  guide/bus-3d.js  <bus-3d>                        the package entry (index.js) only
-app    main.js  ui.js  edit.js  route.js  gallery.js  index.html  style.css   imports the library and the guide, never the reverse
+app    main.js  ui.js  edit.js  route.js  gallery.js  liveries.js  index.html  style.css   imports the library and the guide, never the reverse
 ```
 
 The host connects the two sides: `const maps = faces(inp); mkBus(inp, maps)`. The 3D side takes
@@ -123,6 +124,14 @@ package entry. Tabs, caption, view bar, header and cards are host chrome, not pa
   `faces(inp, { headlight })`), placed again mirrored. `test/raw.js` lets node load that
   `?raw` import; a test file reaching `vector.js` imports it first.
   `test/vector.test.js` runs `faces` against a stand-in `document`.
+- **Liveries** — `faces(inp, { livery })` (`schema/livery.schema.json`, draft 0.1, each decal's `art` an SVG element)
+  paints the roof band, the front below the windscreen, a surround behind the side windows and places decals on
+  the maps; `maps.paint` carries the colours `mkBus` paints the walls and roof pods in. A decal is centred at
+  `at` along its section, moved clear of doors, arches and earlier decals, or left out. Art ids must be unique
+  across all art: the map card holds the SVGs inline. In the app the livery card (`liveryCard` in `ui.js`, state in
+  `main.js`) picks and edits one; edits last the session and download as JSON. The address holds the choice
+  (`&livery=skyss`), and the list has sample cards in a livery (`SAMPLES` in `main.js`). `liveries.js` reads the
+  profiles and resolves their art. `examples/liveries/skyss/logo.svg` is a text stand-in, not Skyss' logo.
 - **`bus.js`** — `mkBus(inp, maps, { detail })` (`detail` scales the face textures' density, 1 for the viewer): per section an extruded side profile with arch cut-outs, liners,
   wheels; bellows between sections; roof pod of `roof_equipment_mm` on a body drawn to
   `height_mm - roof_equipment_mm`. The side profile in `profile()` and the SVG path in

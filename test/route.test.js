@@ -33,3 +33,10 @@ test('href', () => {
   assert.equal(href(BUS('busnordic/bn-i-15-le.xml'), '/'), '/bus?file=busnordic/bn-i-15-le.xml');
   ['volvo-8900.xml', 'set/a b&c#d.xml'].forEach((f) => assert.deepEqual(at(href(BUS(f), '/x/'), '/x/'), BUS(f)));
 });
+
+test('a bus route carries its livery', () => {
+  const r = { ...BUS('volvo-8900.xml'), livery: 'skyss' };
+  assert.equal(href(r, '/'), '/bus?file=volvo-8900.xml&livery=skyss');
+  assert.deepEqual(at('/bus?file=volvo-8900.xml&livery=skyss'), r);
+  assert.deepEqual(at('/bus?file=volvo-8900.xml&livery='), BUS('volvo-8900.xml'));
+});

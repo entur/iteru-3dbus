@@ -206,3 +206,79 @@ test('two decks: the upper windscreen stays inside the front map and clear of th
   const low = frames({ ...dd, upper_win_band_height_mm: 2500, band_between_decks_mm: 800, band_below_grill_mm: 1200 });
   assert.ok(low.every(([, y1]) => y1 <= badge.attrs.y - 180), JSON.stringify(low));
 });
+
+const art = (vw, vh) => Object.assign(node('svg', { viewBox: `0 0 ${vw} ${vh}` }), { getAttribute(k) { return this.attrs[k]; } });
+const COLORS = { body: '#ffffff', roof: '#d2492a', front: '#d2492b', window_surround: '#2b2b2d' };
+const livery = (decals = [], colors = COLORS) => ({ colors, decals });
+const cls = (f, c) => f.svg.kids.filter((k) => k.attrs.class === c).map((k) => k.attrs);
+
+test('a livery paints body, roof band, front and window surround, and names the paint for the model', () => {
+  const m = faces(volvo, { livery: livery() });
+  assert.deepEqual(m.paint, { body: '#ffffff', roof: '#d2492a', front: '#d2492b', pod: '#d2492a' });
+  [...m.right, ...m.left].forEach((f) => {
+    assert.equal(cls(f, 'roof-band')[0].fill, '#d2492a');
+    assert.equal(cls(f, 'surround')[0].fill, '#2b2b2d');
+  });
+  assert.equal(cls(m.front[0], 'front-paint')[0].fill, '#d2492b');
+  assert.equal(cls(m.front[0], 'roof-band')[0].fill, '#d2492a');
+  assert.equal(cls(m.rear[0], 'roof-band')[0].fill, '#d2492a');
+});
+
+test('without a livery, or with a body colour alone, nothing but the body is painted', () => {
+  assert.deepEqual(faces(volvo).paint, Object.fromEntries(['body', 'roof', 'front', 'pod'].map((k) => [k, volvo.base_color.hex])));
+  const m = faces(volvo, { livery: livery([], { body: '#123456' }) });
+  assert.deepEqual(Object.values(m.paint), Array(4).fill('#123456'));
+  ['roof-band', 'surround', 'front-paint', 'decal'].forEach((c) => [m.right[0], m.front[0], m.rear[0]].forEach((f) => assert.deepEqual(cls(f, c), [], c)));
+});
+
+test('a side decal sits below the windows, clear of doors and arches, mirrored in place on the right', () => {
+  const decal = { art: art(200, 100), on: ['right', 'left'], height_mm: 400, at: 0.5 };
+  const m = faces(volvo, { livery: livery([decal]) });
+  const [l] = cls(m.left[0], 'decal'), [r] = cls(m.right[0], 'decal');
+  assert.deepEqual([l.width, l.height], [800, 400]);
+  assert.ok(l.y > glazing(m.left[0], 'window')[0].frame.y + glazing(m.left[0], 'window')[0].frame.height, 'below the windows');
+  const busy = drawn(m.right[0]).map(span);
+  assert.ok(busy.every(([x0, x1]) => r.x + r.width <= x0 || r.x >= x1), 'clear of the doors');
+  assert.ok(volvo.sections[0].axles_mm.every((a) => Math.abs(l.x + 400 - a) > 400), 'clear of the axles');
+});
+
+test('decals of one side do not overlap, one that fits nowhere is left out, and every_section repeats it', () => {
+  const same = { art: art(200, 100), on: ['left'], height_mm: 400, at: 0.5 };
+  const [a, b] = cls(faces(volvo, { livery: livery([same, same]) }).left[0], 'decal');
+  assert.ok(a.x + a.width <= b.x || b.x + b.width <= a.x);
+  assert.deepEqual(cls(faces(volvo, { livery: livery([{ ...same, art: art(100, 1) }]) }).left[0], 'decal'), []);
+  const counts = (every_section) => faces(citaro, { livery: livery([{ ...same, every_section }]) }).left.map((f) => cls(f, 'decal').length);
+  assert.deepEqual([counts(false), counts(true)], [[1, 0], [1, 1]]);
+});
+
+test('an end decal is centred, on the front between the windscreen and the badge', () => {
+  const m = faces(volvo, { livery: livery([{ art: art(300, 100), on: ['front', 'rear'], height_mm: 160 }]) });
+  const [f] = cls(m.front[0], 'decal'), [badge] = cls(m.front[0], 'badge');
+  const screen = glazing(m.front[0], 'windscreen')[0].frame;
+  assert.equal(f.x + f.width / 2, volvo.width_mm / 2);
+  assert.ok(f.y >= screen.y + screen.height && f.y + f.height <= badge.y);
+  assert.equal(cls(m.rear[0], 'decal').length, 1);
+});
+
+const apart = (a, b) => a.y + a.height <= b.y || b.y + b.height <= a.y;
+
+test('a wide end decal is scaled down to the face, keeping its proportions', () => {
+  const m = faces(volvo, { livery: livery([{ art: art(954, 100), on: ['front', 'rear'], height_mm: 2000 }]) });
+  [m.front[0], m.rear[0]].forEach((f) => {
+    const [d] = cls(f, 'decal');
+    assert.ok(d.x >= 0 && d.x + d.width <= f.w, `${d.width} on ${f.w}`);
+    assert.ok(Math.abs(d.width / d.height - 9.54) < 1e-9);
+  });
+});
+
+test('decals of one end do not overlap, and one with no room left is left out', () => {
+  const one = { art: art(300, 100), on: ['front', 'rear'], height_mm: 160 };
+  const m = faces(volvo, { livery: livery([one, one]) });
+  [m.front[0], m.rear[0]].forEach((f) => {
+    const [a, b] = cls(f, 'decal');
+    assert.ok(apart(a, b), `${a.y} and ${b.y}`);
+  });
+  const big = { ...one, height_mm: 2000, art: art(100, 100) };
+  const full = faces(volvo, { livery: livery([big, big]) });
+  assert.deepEqual([full.front[0], full.rear[0]].map((f) => cls(f, 'decal').length), [1, 1]);
+});
