@@ -1,4 +1,5 @@
 import schema from '../schema/bus-input.schema.json' with { type: 'json' };
+import livery from '../schema/livery.schema.json' with { type: 'json' };
 import { arch, dashDefault, doorKey, doorWidth, doors, spans, total, tyreDia, windows, zone } from './derive.js';
 import { limits } from './limits.js';
 import { validate } from './validate.js';
@@ -238,4 +239,16 @@ export const typed = (f, text) => (text === '' ? (f.blank ? '' : undefined) : f.
 export const checks = (inp, nordic) => {
   const errs = validate(inp);
   return errs.length || !nordic ? errs : limits(inp);
+};
+
+/**
+ * A number typed for a livery decal as the livery schema takes it: inside its limits, whole where
+ * it is an integer.
+ * @param {'height_mm'|'at'} key the decal's value
+ * @param {number} v the number typed
+ * @returns {number}
+ */
+export const decalValue = (key, v) => {
+  const { type, minimum, maximum } = livery.$defs.decal.properties[key];
+  return Math.min(maximum, Math.max(minimum, type === 'integer' ? Math.round(v) : v));
 };

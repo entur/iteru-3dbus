@@ -5,13 +5,16 @@ import { doorKey, total } from './derive.js';
 import { addAxle, addDoor, checks, rmAxle, rmDoor, same, set, toJson } from './edit.js';
 import { gallery } from './gallery.js';
 import { fromNetex } from './netex.js';
+import { ART, profiles, resolve } from './liveries.js';
 import { LIST, href, parse } from './route.js';
-import { fileBar, form, header, mapCard, viewBar } from './ui.js';
+import { fileBar, form, header, liveryCard, mapCard, viewBar } from './ui.js';
 import { faces } from './vector.js';
 
 const WIDE = 720, PANEL_SHIFT = 175;  // on wide screens the view shifts left, clear of the details panel
 
 const MODE_KEY = '3dbus.limits', FANTASY = 'fantasy';  // localStorage key of the limits switch, and its value for Free (kept from when it was named Fantasy bus)
+// the list's samples in a livery, by file under examples/: a rigid, an articulated and a double-deck bus
+const SAMPLES = { busz: ['volvo-8900.xml', 'citaro-g.xml', 'busnordic/bn-ii-15-dd.xml'] };
 const BASE = import.meta.env.BASE_URL;  // the path the site is served from: '/' in dev, '/iteru-3dbus/' on Pages
 // the list's title, which is also the link to it; the start of the link back to the selected bus
 const LIST_PAGE = { title: 'All buses', sub: (n) => `${n} NeTEx files in examples/` }, BACK = 'Back to';
@@ -36,6 +39,12 @@ const cls = (b) => ORDER[b.set]?.indexOf(b.id.split('-')[1]) ?? -1, len = (b) =>
 // the cards in order: the files directly in examples/ by name, then each directory, the rejected files last in it, by its ORDER
 const listed = [...buses].sort((a, b) =>
   !!a.set - !!b.set || (a.set ?? '').localeCompare(b.set ?? '') || !a.inp - !b.inp || cls(a) - cls(b) || len(a) - len(b) || a.file.localeCompare(b.file));
+const samples = Object.entries(SAMPLES).flatMap(([livery, files]) => files.map((f) => {
+  const b = buses.find((x) => x.file === f);
+  return { ...b, id: `${b.id} · ${profiles[livery].name}`, href: href({ page: 'bus', file: f, livery }, BASE), livery: resolve(profiles[livery]), liveryKey: livery };
+}));
+const top = listed.filter((b) => !b.set).length;  // the samples follow the files directly in examples/
+const shownCards = listed.toSpliced(top, 0, ...samples);
 const cards = document.getElementById('cards'), pages = {};
 const bus = document.querySelector('bus-3d');
 const info = document.getElementById('info'), err = document.getElementById('err');
@@ -58,7 +67,24 @@ const check = (inp) => checks(inp, nordic.value);
 const errs = computed(() => (draft.value ? check(draft.value) : []));
 const marks = computed(() => (errs.value.length ? touched.value : []));  // what the controls show as invalid: only while the draft has errors, in either mode
 const dirty = computed(() => !same(draft.value, src.value));
-const maps = computed(() => (ok.value ? faces(ok.value) : null));  // the face maps of what is drawn
+const livery = signal('');  // the key of the livery drawn, empty for none; the address holds it
+const drafts = signal({});  // the edited profiles by key; they last the session
+const profile = computed(() => drafts.value[livery.value] ?? profiles[livery.value]);
+/** Writes a value at a path of the chosen profile. */
+const paint = (path, v) => (drafts.value = { ...drafts.value, [livery.peek()]: set(profile.peek(), path, v) });
+const decals = () => profile.peek().decals ?? [];
+const liveryPanel = liveryCard(
+  { key: livery, profile, dirty: computed(() => !!profile.value && !same(profile.value, profiles[livery.value])) },
+  profiles, ART,
+  {
+    pick: (key) => show({ ...route.peek(), livery: key }, 'replace'),
+    set: paint,
+    add: () => paint(['decals'], [...decals(), { art: ART[0], on: ['right', 'left'], height_mm: 400 }]),
+    rm: (j) => paint(['decals'], decals().filter((_, k) => k !== j)),
+    reset: () => (drafts.value = Object.fromEntries(Object.entries(drafts.value).filter(([k]) => k !== livery.peek()))),
+  },
+);
+const maps = computed(() => (ok.value ? faces(ok.value, { livery: resolve(profile.value) }) : null));  // the face maps of what is drawn
 const mapped = mapCard(maps);
 const edited = computed(() => !!ok.value && !same(ok.value, src.value));  // what is drawn differs from the file
 let aim = false, stop = null;
@@ -89,7 +115,7 @@ const select = (to) => {
   Object.assign(link, { href: b.src, title: `The NeTEx XML of ${b.id} as loaded` });
   const [card, end] = form({ draft, ok, marks, dirty, nordic }, on, bar);
   stop = end;
-  info.replaceChildren(mapped, card);
+  info.replaceChildren(mapped, liveryPanel, card);
   return [];
 };
 
@@ -120,7 +146,8 @@ effect(() => {
 const show = (r, how) => {
   const e = r.page === 'bus' && r.file !== file.value ? select(r.file) : [];
   fail.value = e.map((x) => `${r.file}: ${x}`);
-  const to = e.length ? LIST : r, url = href(to, BASE);
+  r.page === 'bus' && !e.length && (livery.value = Object.hasOwn(profiles, r.livery ?? '') ? r.livery : '');
+  const to = e.length ? LIST : r.page === 'bus' ? { ...r, livery: livery.peek() } : r, url = href(to, BASE);
   url === location.pathname + location.search || history[`${e.length ? 'replace' : how}State`](null, '', url);
   route.value = to;
 };
@@ -131,7 +158,7 @@ effect(() => {
   header(
     b && ok.value ? { id: b.id, inp: ok.value } : null,
     list ? { title: LIST_PAGE.title, sub: LIST_PAGE.sub(buses.length) } : null,
-    !list ? toList : b ? { label: `${BACK} ${b.id}`, href: b.href, go: () => show({ page: 'bus', file: b.file }, 'push') } : null,
+    !list ? toList : b ? { label: `${BACK} ${b.id}`, href: href({ page: 'bus', file: b.file, livery: livery.value }, BASE), go: () => show({ page: 'bus', file: b.file, livery: livery.peek() }, 'push') } : null,
   );
 });
 // the list is built, and its buses drawn, the first time it is opened in a colour scheme
@@ -139,7 +166,7 @@ effect(() => {
   const list = route.value?.page === 'list';
   document.body.toggleAttribute('data-page', list);
   cards.hidden = !list;
-  list && cards.replaceChildren((pages[dark.value] ??= gallery(listed, (to) => show({ page: 'bus', file: to }, 'push'))));
+  list && cards.replaceChildren((pages[dark.value] ??= gallery(shownCards, (to, key) => show({ page: 'bus', file: to, livery: key }, 'push'))));
 });
 // on the list, only why a bus could not be shown
 effect(() => (err.textContent = (route.value?.page === 'list' ? fail.value : [...fail.value, ...errs.value, ...warns.value.map((w) => `warning: ${w}`)]).join('\n')));

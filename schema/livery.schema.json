@@ -1,0 +1,49 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:bus-model:livery:0.1",
+  "title": "Bus livery",
+  "description": "DRAFT. One company's paint and decals, applied to any bus input (bus-input.schema.json). It holds no vehicle dimensions: areas and places are named, and faces() resolves them against the bus.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["livery_version", "name", "colors"],
+  "properties": {
+    "$comment": { "type": "string" },
+    "livery_version": { "const": "0.1" },
+    "name": { "type": "string", "minLength": 1 },
+    "colors": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["body"],
+      "properties": {
+        "body": { "$ref": "#/$defs/hex", "description": "Everything not named below. Replaces the input's base_color." },
+        "roof": { "$ref": "#/$defs/hex", "description": "The roof and the band above the topmost side windows, on all four sides. Missing: body." },
+        "front": { "$ref": "#/$defs/hex", "description": "The front below the windshield. Missing: body." },
+        "roof_equipment": { "$ref": "#/$defs/hex", "description": "The roof pods. Missing: roof, then body." },
+        "window_surround": { "$ref": "#/$defs/hex", "description": "The side window bands, pillars included, and beside the windscreens. Missing: body colour." }
+      }
+    },
+    "decals": { "type": "array", "items": { "$ref": "#/$defs/decal" } }
+  },
+  "$defs": {
+    "hex": { "type": "string", "pattern": "^#[0-9A-Fa-f]{6}$" },
+    "decal": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["art", "on", "height_mm"],
+      "properties": {
+        "art": { "type": "string", "pattern": "\\.svg$", "description": "SVG with a viewBox, path relative to this file. Never mirrored. Ids in it must be unique across all art." },
+        "on": {
+          "type": "array", "minItems": 1, "uniqueItems": true,
+          "items": { "enum": ["right", "left", "front", "rear"] },
+          "description": "right is the door side."
+        },
+        "height_mm": { "type": "integer", "minimum": 50, "maximum": 2000, "description": "Drawn height; the width follows the viewBox." },
+        "at": {
+          "type": "number", "minimum": 0, "maximum": 1, "default": 0.5,
+          "description": "On a side: where along the section the decal is centred, 0 the front and 1 the rear, moved to the nearest place below the windows clear of doors, wheel arches and the decals listed before it, and left out if there is none. On the front and rear: ignored. Each is centred there; one that would overlap a decal listed before it moves clear (on the front upwards), or is left out."
+        },
+        "every_section": { "type": "boolean", "default": false, "description": "On a side: repeated on each body section. Otherwise once." }
+      }
+    }
+  }
+}

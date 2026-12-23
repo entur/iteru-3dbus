@@ -1,6 +1,6 @@
 import { computed, effect, signal } from '@preact/signals-core';
 import { doorKey, doors, total } from './derive.js';
-import { DOOR, DOOR_AT, FIELDS, GROUPS, SECTION, SUMS, axleLim, get, shifted, spec, typed } from './edit.js';
+import { DOOR, DOOR_AT, FIELDS, GROUPS, SECTION, SUMS, axleLim, decalValue, get, shifted, spec, toJson, typed } from './edit.js';
 import { VIEWS } from './views.js';
 
 const FACES = { right: 'Right', left: 'Left', front: 'Front', rear: 'Rear' };  // sides of the bus boxes a face map exists for
@@ -10,6 +10,7 @@ const BIAS = { front: 'to front', middle: 'centred', rear: 'to rear' }, LEAVES =
 export const NAMES = { zone: ZONE, bias: BIAS, leaves: LEAVES };
 const NOTE = 'Drawn from the input: body, wheel arches, wheels, bellows, roof pod, and the doors on the right side and the windows on both. The left side has no doors of its own, and the front and rear templates are not drawn yet.';
 const NONE = '–', BLACK = '#000000';
+const PAINTS = [['body', 'Body'], ['roof', 'Roof'], ['front', 'Front'], ['window_surround', 'Window band'], ['roof_equipment', 'Roof pods']];  // the colours of a livery
 const LIMITS = 'Size limits', NORDIC = 'Nordic', FREE = 'Free';  // the limits switch in the input card's head
 const ORIGINAL = 'Original XML', MEMORY = 'In memory JSON';  // the input card's bar
 const TYPE = { int: 'number', text: 'text', bool: 'checkbox', color: 'color' };
@@ -272,6 +273,91 @@ const group = (st, on, g) =>
 const limits = (nordic) =>
   el('span', { className: 'limits', role: 'group', ariaLabel: LIMITS }, el('span', {}, LIMITS),
     ...[[true, NORDIC], [false, FREE]].map(([v, label]) => el('button', { type: 'button', onclick: () => (nordic.value = v), ariaPressed: () => String(nordic.value === v) }, label)));
+
+/** One colour of the livery: the picker, and for a colour that can be left out a button doing so. Left out, the bus shows what the schema says. */
+const paintRow = (st, on, [k, label]) => {
+  const val = () => st.profile.value?.colors[k], id = `f-livery-${k}`;
+  const pick = framed((v) => on.set(['colors', k], v));
+  return el('tr', {}, el('td', {}, el('label', { htmlFor: id }, label)), el('td', {},
+    el('span', { className: 'swatch' },
+      el('code', {}, () => val() ?? NONE),
+      el('input', { id, type: 'color', value: () => val() ?? BLACK, oninput: (e) => pick(e.target.value) }),
+      ...(k === 'body' ? [] : [el('button', { type: 'button', ariaLabel: `Leave out the ${label.toLowerCase()} colour`, disabled: () => !val(), onclick: () => on.set(['colors', k], undefined) }, '−')]))));
+};
+
+/** A number of a decal, kept inside the schema's limits; an emptied control keeps the value before it. */
+const decalNumber = (st, on, j, k, label, [min, max, step, preset], tag) => {
+  const val = () => st.profile.value?.decals?.[j]?.[k] ?? preset;
+  return el('label', {}, `${label} `, el('input', {
+    type: 'number', min, max, step, ariaLabel: `${tag} ${label.toLowerCase()}`, value: () => val() ?? '',
+    onchange: (e) => {
+      if (e.target.value.trim() === '') return (e.target.value = val());
+      const v = decalValue(k, Number(e.target.value));
+      e.target.value = v;  // also when the profile already holds v, and nothing redraws
+      on.set(['decals', j, k], v);
+    },
+  }));
+};
+
+/** Decal j of the livery: its art and remove, then height and place, then the sides it is on. */
+const decalBlock = (st, on, j, art) => {
+  const tag = `Decal ${j + 1}`, val = () => st.profile.value?.decals?.[j];
+  const pick = el('select', { ariaLabel: `${tag} art`, onchange: (e) => on.set(['decals', j, 'art'], e.target.value) }, ...art.map((a) => el('option', { value: a }, a.replace(/\.svg$/, ''))));
+  bind(() => (pick.value = val()?.art ?? ''));
+  const check = (label, checked, onchange) => el('label', {}, el('input', { type: 'checkbox', ariaLabel: `${tag} ${label}`, checked, onchange }), ` ${label}`);
+  const side = ([k, label]) => check(label.toLowerCase(), () => !!val()?.on.includes(k), (e) => {
+    const next = Object.keys(FACES).filter((s) => (s === k ? e.target.checked : val().on.includes(s)));
+    next.length ? on.set(['decals', j, 'on'], next) : (e.target.checked = true);  // a decal is on at least one side
+  });
+  return el('div', { className: 'door' },
+    el('span', { className: 'n' }, String(j + 1)), pick,
+    el('button', { type: 'button', ariaLabel: `Remove ${tag.toLowerCase()}`, onclick: () => on.rm(j) }, '−'),
+    el('span', { className: 'more' },
+      decalNumber(st, on, j, 'height_mm', 'height mm', [50, 2000, 10], tag),
+      decalNumber(st, on, j, 'at', 'at 0–1', [0, 1, 0.05, 0.5], tag)),
+    el('span', { className: 'more' }, ...Object.entries(FACES).map(side),
+      check('each section', () => !!val()?.every_section, (e) => on.set(['decals', j, 'every_section'], e.target.checked))));
+};
+
+/**
+ * The livery card: the choice of livery, and for a chosen one its colours and decals, editable,
+ * with Reset and a download of the profile as edited.
+ * @param {{key: {value: string}, profile: {value: ?object}, dirty: {value: boolean}}} st signals: the
+ *   chosen key, empty for none, its profile with the edits, and whether it has any
+ * @param {Record<string, {name: string}>} profiles the liveries by key
+ * @param {string[]} art the paths a decal can name
+ * @param {{pick: (key: string) => void, set: (path: (string|number)[], v: unknown) => void, add: () => void,
+ *   rm: (j: number) => void, reset: () => void}} on edit callbacks
+ * @returns {HTMLElement} the card, built once and kept across buses
+ */
+export const liveryCard = (st, profiles, art, on) => {
+  const pick = el('select', { id: 'livery', ariaLabel: 'Livery', onchange: (e) => on.pick(e.target.value) },
+    ...[['', { name: NONE }], ...Object.entries(profiles)].map(([k, l]) => el('option', { value: k }, l.name)));
+  bind(() => (pick.value = st.key.value));
+  const list = el('div', { className: 'doors' });
+  const count = computed(() => (st.profile.value ? (st.profile.value.decals?.length ?? 0) : 0));
+  bind(() => {
+    const [kids, stop] = scoped(() => Array.from({ length: count.value }, (_, j) => decalBlock(st, on, j, art)));
+    list.replaceChildren(...kids);
+    return stop;
+  });
+  const file = el('a', {}, 'Livery JSON');
+  bind(() => {
+    if (!st.profile.value) return;
+    const url = URL.createObjectURL(new Blob([toJson(st.profile.value)], { type: 'application/json' }));
+    Object.assign(file, { href: url, download: `${st.key.value}.json`, title: 'Download the livery as edited, for examples/liveries/' });
+    return () => URL.revokeObjectURL(url);
+  });
+  return el('section', { className: 'card livery' },
+    el('div', { className: 'head' }, el('h2', {}, 'Livery'), pick, el('button', { type: 'button', hidden: () => !st.dirty.value, onclick: on.reset }, 'Reset')),
+    el('div', { hidden: () => !st.profile.value },
+      el('details', {}, el('summary', {}, 'Colours'), el('table', {}, ...PAINTS.map((p) => paintRow(st, on, p))),
+        el('p', { className: 'note' }, 'Body replaces the base colour of the bus.')),
+      el('details', {}, el('summary', {}, 'Decals'),
+        el('div', { className: 'door-top' }, el('span', {}, 'Decals'), el('button', { type: 'button', ariaLabel: 'Add a decal', onclick: on.add }, '+')),
+        list),
+      el('footer', { className: 'bar' }, file)));
+};
 
 /**
  * The input card's bar, built once: the file as loaded, and the input as drawn, as JSON. Each

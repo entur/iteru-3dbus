@@ -84,6 +84,22 @@ const wheel = (r, mats) => {
   );
 };
 
+/**
+ * Splits the wall group of an extruded section by paint: material 3 for the roof and the rounding
+ * to it, 4 for the lower front corner of the leading section, 2 for the rest.
+ */
+const paintWalls = (geo, walls, top, lead) => {
+  const p = geo.attributes.position, roof = (top - CORNER) * MM, corner = CORNER * MM, low = (CLEARANCE + CORNER) * MM;
+  const mean = (i, get) => (p[get](i) + p[get](i + 1) + p[get](i + 2)) / 3;
+  const paintOf = (i) => (mean(i, 'getY') > roof ? 3 : lead && mean(i, 'getX') < corner && mean(i, 'getY') < low ? 4 : 2);
+  Array.from({ length: walls.count / 3 }, (_, k) => walls.start + 3 * k)
+    .reduce((runs, i) => {
+      const m = paintOf(i), last = runs.at(-1);
+      return last?.m === m ? [...runs.slice(0, -1), { ...last, count: last.count + 3 }] : [...runs, { start: i, count: 3, m }];
+    }, [])
+    .forEach((g) => geo.addGroup(g.start, g.count, g.m));
+};
+
 /** A face map of width w, and of height h where one is asked for. */
 const isFace = (f, w, h) => typeof f?.svg?.cloneNode === 'function' && f.w === w && f.h === h;
 
@@ -105,7 +121,8 @@ export const mapErrs = (inp, maps) => {
  * Builds the bus: per section an extruded side profile with wheel arches, arch liners and wheels,
  * with bellows between sections. The face maps are projected onto both sides of every box, the
  * front of the first and the rear of the last; they are read, never changed. The body is drawn to height_mm minus roof_equipment_mm, with a
- * roof pod of that height on each section. Every axle but the first is twin when tyre.rear_twin is not false.
+ * roof pod of that height on each section. maps.paint, when there, gives the colours of the body,
+ * the roof, the lower front corner and the pods in place of base_color. Every axle but the first is twin when tyre.rear_twin is not false.
  * @param {object} inp validated bus input
  * @param {Record<'right'|'left'|'front'|'rear', {svg: SVGSVGElement, w: number, h: number}[]>} maps
  *   face maps for inp in mm, as vector.js faces() returns them: one side map per section
@@ -117,7 +134,8 @@ export const mkBus = (inp, maps, { detail = 1 } = {}) => {
   const w = inp.width_mm, r = tyreDia(inp.tyre) / 2;
   const top = bodyTop(inp), roof = inp.roof_equipment_mm ?? 0;  // body stops below the roof pod
   const twin = inp.tyre.rear_twin ?? true;
-  const zo = w / 2 - TYRE_INSET, base = inp.base_color.hex;
+  const zo = w / 2 - TYRE_INSET, base = maps.paint?.body ?? inp.base_color.hex;
+  const paint = { roof: base, front: base, pod: base, ...maps.paint };
   const mats = {
     body: std(base, { roughness: BODY_ROUGH, metalness: BODY_METAL }),
     tyre: std(TYRE, { roughness: 0.9 }),
@@ -125,7 +143,9 @@ export const mkBus = (inp, maps, { detail = 1 } = {}) => {
     hub: std(HUB, { roughness: 0.5, metalness: 0.5 }),
     liner: std(LINER, { roughness: 1, side: THREE.BackSide }),
     bellows: std(BELLOWS, { roughness: 0.9 }),
-    pod: std(base, { roughness: 0.5 }),
+    roof: std(paint.roof, { roughness: BODY_ROUGH, metalness: BODY_METAL }),
+    front: std(paint.front, { roughness: BODY_ROUGH, metalness: BODY_METAL }),
+    pod: std(paint.pod, { roughness: 0.5 }),
   };
   const wh = wheel(r, mats), ln = liner(r, w, mats.liner);  // one of each, cloned per axle: clones share geometry
   const end = (f, x, rot) => {
@@ -142,11 +162,11 @@ export const mkBus = (inp, maps, { detail = 1 } = {}) => {
     geo.clearGroups();
     geo.addGroup(caps.start, n, 0);
     geo.addGroup(caps.start + n, n, 1);
-    geo.addGroup(walls.start, walls.count, 2);
+    paintWalls(geo, walls, top, i === 0);
     const h = top - CLEARANCE, L = s.len * MM, v = [1 / (h * MM), -CLEARANCE / h];
     const sides = [skin(base, maps.right[i], SIDE_PX * detail, [-1 / L, v[0]], [1, v[1]]), skin(base, maps.left[i], SIDE_PX * detail, [1 / L, v[0]], [0, v[1]])];
     return [
-      at(new THREE.Mesh(geo, [...sides, mats.body]), s.x0, 0, 0),
+      at(new THREE.Mesh(geo, [...sides, mats.body, mats.roof, mats.front]), s.x0, 0, 0),
       ...(i === 0 ? [end(maps.front[0], -END_GAP, -Math.PI / 2)] : []),
       ...(i === maps.left.length - 1 ? [end(maps.rear[0], s.x0 + s.len + END_GAP, Math.PI / 2)] : []),
       ...(s.bellows

@@ -1,0 +1,18 @@
+{
+  "livery_version": "0.1",
+  "name": "Busz",
+  "colors": {
+    "body": "#FFFFFF",
+    "roof": "#6B2C91",
+    "front": "#6B2C91",
+    "roof_equipment": "#2B2B2D",
+    "window_surround": "#2B2B2D"
+  },
+  "decals": [
+    { "art": "busz/moon.svg", "on": ["left"], "height_mm": 600, "at": 0.38, "every_section": true },
+    { "art": "busz/sun.svg", "on": ["right"], "height_mm": 600, "at": 0.85, "every_section": true },
+    { "art": "busz/sun.svg", "on": ["right"], "height_mm": 600, "at": 0.3, "every_section": true },
+    { "art": "busz/logo.svg", "on": ["right", "left"], "height_mm": 200, "at": 0.55, "every_section": true },
+    { "art": "busz/logo.svg", "on": ["front"], "height_mm": 160 }
+  ]
+}
